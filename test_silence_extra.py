@@ -1,10 +1,8 @@
-# -*- coding: utf-8 -*-
 """smart_silence 新功能测试（v1.7.0）：沉默原因分布、发言率报表、/静默 报表子命令。"""
 
 import asyncio
 import os
 import sys
-import tempfile
 import unittest
 
 _PLUGIN_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -113,9 +111,7 @@ class TestReportCommand(unittest.TestCase):
         ev = FakeEvent(group_id="777", message_str="/静默 报表", is_admin=True)
         run(p.silence_cmd(ev))
         self.assertIsNotNone(getattr(ev, "result_chain", None))
-        rendered = "".join(
-            c.text for c in ev.result_chain.chain if hasattr(c, "text")
-        )
+        rendered = "".join(c.text for c in ev.result_chain.chain if hasattr(c, "text"))
         self.assertIn("发言率报表", rendered)
 
     def test_status_shows_reason_top3(self):
@@ -124,24 +120,30 @@ class TestReportCommand(unittest.TestCase):
             p._record_block(FakeEvent(group_id="555"), "hard_block")
         ev = FakeEvent(group_id="555", message_str="/静默")
         run(p.silence_cmd(ev))
-        rendered = "".join(
-            c.text for c in ev.result_chain.chain if hasattr(c, "text")
-        )
+        rendered = "".join(c.text for c in ev.result_chain.chain if hasattr(c, "text"))
         self.assertIn("沉默原因Top3", rendered)
         self.assertIn("硬阻止 3 次", rendered)
 
 
 class TestV171FixesAndCommands(unittest.TestCase):
     def test_case_insensitive_and_backtick_prefix(self):
-        self.assertEqual(decide_silence_action("@SILENT", "@silent", False, True)[0], "silent")
-        self.assertEqual(decide_silence_action("  `@silent`", "@silent", False, True)[0], "silent")
+        self.assertEqual(
+            decide_silence_action("@SILENT", "@silent", False, True)[0], "silent"
+        )
+        self.assertEqual(
+            decide_silence_action("  `@silent`", "@silent", False, True)[0], "silent"
+        )
         action, rest = decide_silence_action("`@SILENT` 好的", "@silent", True, True)
         self.assertEqual((action, rest), ("strip", "好的"))
         matched, _ = _match_silence_prefix("`@silent_var` 是变量", "@silent")
         self.assertFalse(matched)
 
     def test_string_false_config_not_truthy(self):
-        p = make_plugin(enable="false", hard_block_unmentioned="0", per_bot_config='{"20002": {"enable": "false"}}')
+        p = make_plugin(
+            enable="false",
+            hard_block_unmentioned="0",
+            per_bot_config='{"20002": {"enable": "false"}}',
+        )
         self.assertFalse(p.enabled)
         self.assertFalse(p.hard_block_unmentioned)
         ev = FakeEvent(self_id="20002", group_id="101", message_str="hi")
@@ -160,7 +162,9 @@ class TestV171FixesAndCommands(unittest.TestCase):
         p = make_plugin()
         ev_help = FakeEvent(group_id="g9", message_str="/静默 帮助")
         run(p.silence_cmd(ev_help))
-        help_txt = "".join(c.text for c in ev_help.result_chain.chain if hasattr(c, "text"))
+        help_txt = "".join(
+            c.text for c in ev_help.result_chain.chain if hasattr(c, "text")
+        )
         self.assertIn("可用指令", help_txt)
         p._record_block(FakeEvent(group_id="g9"), "hard_block")
         p._pause(10)

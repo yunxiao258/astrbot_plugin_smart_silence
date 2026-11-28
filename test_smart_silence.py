@@ -13,7 +13,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from main import (  # noqa: E402
+from main import (
     EXTRA_SILENCE_KEY,
     EXTRA_STRIP_KEY,
     INJECT_MARKER,
@@ -148,8 +148,16 @@ class TestIsFallbackSilent(unittest.TestCase):
         self.assertFalse(is_fallback_silent("   "))
 
     def test_natural_silent_expressions(self):
-        for text in ("保持静默", "无需回复", "这个话题与我无关", "好的，保持沉默",
-                     "不必回应", "没必要回复", "选择静默", "无法提供有价值的信息"):
+        for text in (
+            "保持静默",
+            "无需回复",
+            "这个话题与我无关",
+            "好的，保持沉默",
+            "不必回应",
+            "没必要回复",
+            "选择静默",
+            "无法提供有价值的信息",
+        ):
             self.assertTrue(is_fallback_silent(text), text)
 
     def test_pure_decoration_is_silent(self):
@@ -325,6 +333,20 @@ class TestInjectInstruction(unittest.TestCase):
         self.assertEqual(req.system_prompt, first)
         self.assertEqual(req.system_prompt.count(INJECT_MARKER), 1)
 
+    def test_extra_user_content_parts_preserves_system_prompt_and_dedups(self):
+        plugin = make_plugin(bot_names="云晓")
+        req = self.FakeReq()
+        req.extra_user_content_parts = []
+        event = FakeEvent(message_str="云晓，早上好")
+        run(plugin.inject_instruction(event, req))
+        run(plugin.inject_instruction(event, req))
+        self.assertEqual(req.system_prompt, "原始提示词")
+        self.assertEqual(len(req.extra_user_content_parts), 1)
+        part = req.extra_user_content_parts[0]
+        part_text = getattr(part, "text", None) or part.get("text", "")
+        self.assertIn(INJECT_MARKER, part_text)
+        self.assertIn(PREFIX, part_text)
+
     def test_wake_no_inject(self):
         plugin = make_plugin()
         from astrbot.api.message_components import At
@@ -433,9 +455,7 @@ class TestGroupPolicy(unittest.TestCase):
 
     def test_blacklist_over_whitelist_preference(self):
         """同一群同时配置黑白名单时，白名单（必回复）优先"""
-        plugin = make_plugin(
-            reply_always_groups="999", silence_always_groups="999"
-        )
+        plugin = make_plugin(reply_always_groups="999", silence_always_groups="999")
         event = FakeEvent(chain=[FakeComp(PREFIX)], group_id="999")
         run(plugin.block_silent(event))
         self.assertFalse(event.cleared)
@@ -455,9 +475,7 @@ class TestStats(unittest.TestCase):
     def test_stats_command_output(self):
         plugin = make_plugin(silence_always_groups="777")
         event = FakeEvent(message_str="/静默 状态", group_id="101")
-        run(plugin.block_silent(FakeEvent(
-            chain=[FakeComp(PREFIX)], group_id="101"
-        )))
+        run(plugin.block_silent(FakeEvent(chain=[FakeComp(PREFIX)], group_id="101")))
         run(plugin.silence_cmd(event))
         self.assertIsNotNone(event.result_chain)
         text = ""
@@ -638,9 +656,7 @@ class TestHardBlock(unittest.TestCase):
         """被 llm_enhancement 等标记为唤醒（伪唤醒）的消息放行并注入 strict"""
         plugin = make_plugin()
         req = self.FakeReq()
-        event = FakeEvent(
-            message_str="帮我总结一下", group_id="101", at_o_wake=True
-        )
+        event = FakeEvent(message_str="帮我总结一下", group_id="101", at_o_wake=True)
         run(plugin.inject_instruction(event, req))
         self.assertFalse(event.stopped)
         self.assertIn(INJECT_MARKER, req.system_prompt)
@@ -650,9 +666,7 @@ class TestHardBlock(unittest.TestCase):
         """黑名单群：伪唤醒消息也一律阻止"""
         plugin = make_plugin(silence_always_groups="777")
         req = self.FakeReq()
-        event = FakeEvent(
-            message_str="帮我总结一下", group_id="777", at_o_wake=True
-        )
+        event = FakeEvent(message_str="帮我总结一下", group_id="777", at_o_wake=True)
         run(plugin.inject_instruction(event, req))
         self.assertTrue(event.stopped)
 
@@ -660,9 +674,7 @@ class TestHardBlock(unittest.TestCase):
         """hard_block 关闭时伪唤醒消息放行注入"""
         plugin = make_plugin(hard_block_unmentioned=False)
         req = self.FakeReq()
-        event = FakeEvent(
-            message_str="帮我总结一下", group_id="101", at_o_wake=True
-        )
+        event = FakeEvent(message_str="帮我总结一下", group_id="101", at_o_wake=True)
         run(plugin.inject_instruction(event, req))
         self.assertFalse(event.stopped)
         self.assertIn(INJECT_MARKER, req.system_prompt)
@@ -730,9 +742,7 @@ class TestBotMessage(unittest.TestCase):
             bot_message_rule="这是 {bot_name} 的消息，静默时输出 {prefix}",
         )
         req = self.FakeReq()
-        event = FakeEvent(
-            message_str="任务完成", group_id="101", sender_id="10002"
-        )
+        event = FakeEvent(message_str="任务完成", group_id="101", sender_id="10002")
         run(plugin.inject_instruction(event, req))
         self.assertIn("这是 云晓 的消息", req.system_prompt)
         self.assertIn(f"静默时输出 {PREFIX}", req.system_prompt)
@@ -828,9 +838,7 @@ class TestPerBotConfig(unittest.TestCase):
 
     def test_per_bot_bot_accounts(self):
         """per-bot 覆盖 bot_accounts：仅 10001 认为 10002 是机器人"""
-        pbc = json.dumps(
-            {"10001": {"bot_accounts": "10002"}}, ensure_ascii=False
-        )
+        pbc = json.dumps({"10001": {"bot_accounts": "10002"}}, ensure_ascii=False)
         plugin = make_plugin(per_bot_config=pbc)
         req = self.FakeReq()
         event = FakeEvent(

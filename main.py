@@ -51,15 +51,15 @@ v1.6.0 优化点：
 - 全部配置项均支持 per_bot_config 按机器人覆盖。
 """
 
-from datetime import date, timedelta
 import json
 import os
 import time
+from datetime import date, timedelta
 
 from astrbot.api import AstrBotConfig, logger
-from astrbot.api.event import filter, AstrMessageEvent
+from astrbot.api.event import AstrMessageEvent, filter
 from astrbot.api.message_components import At, AtAll, Reply
-from astrbot.api.star import Context, Star, StarTools, register
+from astrbot.api.star import Context, Star, StarTools
 
 PLUGIN_NAME = "astrbot_plugin_smart_silence"
 PLUGIN_AUTHOR = "云晓"
@@ -69,7 +69,7 @@ try:
 except ImportError:
     from hub_bridge import HUB_PROTOCOL_VERSION, emit_hub_event
 
-PLUGIN_VERSION = "1.9.1"
+PLUGIN_VERSION = "1.9.2"
 
 # 事件 extra 中记录静默标记的键名
 EXTRA_SILENCE_KEY = "_smart_silence_marked"
@@ -195,13 +195,25 @@ def _match_silence_prefix(text: str, prefix: str) -> tuple:
     s = text.lstrip()
     p_low = prefix.lower()
     if s.lower().startswith(p_low):
-        return True, s[len(prefix):].strip()
+        return True, s[len(prefix) :].strip()
     if not prefix.startswith("`") and s.startswith("`"):
         inner = s.lstrip("`").lstrip()
         if inner.lower().startswith(p_low):
-            after = inner[len(prefix):]
+            after = inner[len(prefix) :]
             if not after or after[0] in (
-                "`", " ", "\t", "\n", "\r", ":", "：", ",", "，", ".", "。", "!", "！"
+                "`",
+                " ",
+                "\t",
+                "\n",
+                "\r",
+                ":",
+                "：",
+                ",",
+                "，",
+                ".",
+                "。",
+                "!",
+                "！",
             ):
                 return True, after.lstrip("`").strip()
     return False, s.strip()
@@ -245,7 +257,6 @@ def decide_silence_action(
     return "silent", text
 
 
-@register(PLUGIN_NAME, PLUGIN_AUTHOR, PLUGIN_DESC, PLUGIN_VERSION)
 class SmartSilencePlugin(Star):
     HUB_PROTOCOL_VERSION = HUB_PROTOCOL_VERSION
     """智能静默插件"""
@@ -255,16 +266,12 @@ class SmartSilencePlugin(Star):
         self.config = config or {}
         self.enabled = _safe_bool(self.config.get("enable", True), True)
         self.only_group = _safe_bool(self.config.get("only_group", True), True)
-        self.silence_prefix = str(
-            self.config.get("silence_prefix", "@silent")
-        ).strip()
+        self.silence_prefix = str(self.config.get("silence_prefix", "@silent")).strip()
         self.force_reply_on_wake = _safe_bool(
             self.config.get("force_reply_on_wake", True), True
         )
         self.inject_prompt = _safe_bool(self.config.get("inject_prompt", True), True)
-        self.custom_instruction = str(
-            self.config.get("custom_instruction", "")
-        ).strip()
+        self.custom_instruction = str(self.config.get("custom_instruction", "")).strip()
         # 硬阻止：未 @ 且未点名时直接阻止 LLM 调用（完全不回复）
         self.hard_block_unmentioned = _safe_bool(
             self.config.get("hard_block_unmentioned", True), True
@@ -279,13 +286,9 @@ class SmartSilencePlugin(Star):
             self.config.get("silence_always_groups", "")
         )
         # 本实例其他机器人账号（消息来自这些账号时按机器人规则处理）
-        self.bot_accounts = self._parse_group_list(
-            self.config.get("bot_accounts", "")
-        )
+        self.bot_accounts = self._parse_group_list(self.config.get("bot_accounts", ""))
         # 机器人消息规则文案（留空使用默认文案，支持 {prefix}/{bot_name} 变量）
-        self.bot_message_rule = str(
-            self.config.get("bot_message_rule", "")
-        ).strip()
+        self.bot_message_rule = str(self.config.get("bot_message_rule", "")).strip()
 
         # 多机器人配置隔离：按 self_id 覆盖配置（未覆盖的键回退到全局配置）
         self._bot_ctx = {}
@@ -327,7 +330,9 @@ class SmartSilencePlugin(Star):
             _data_dir = os.path.abspath(str(StarTools.get_data_dir(PLUGIN_NAME)))
         except Exception:
             _data_dir = os.path.join(
-                os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+                os.path.dirname(
+                    os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+                ),
                 "plugin_data",
                 PLUGIN_NAME,
             )
@@ -335,17 +340,25 @@ class SmartSilencePlugin(Star):
         self.stats_path = os.path.join(_data_dir, "stats.json")
         # 兼容旧版源码目录下 stats.json 的单次无损迁移
         # 仅只读迁移历史旧版数据至 StarTools.get_data_dir()（data/plugin_data/<plugin_name>），所有写入均严格位于标准数据目录
-        _legacy_stats = os.path.join(os.path.dirname(os.path.abspath(__file__)), "stats.json")
+        _legacy_stats = os.path.join(
+            os.path.dirname(os.path.abspath(__file__)), "stats.json"
+        )
         if os.path.isfile(_legacy_stats) and not os.path.exists(self.stats_path):
             import shutil
+
             try:
                 shutil.copy2(_legacy_stats, self.stats_path)
             except Exception:
                 pass
         # v1.7.0 起含沉默原因分布 reasons 与按群放行计数 passes
         self.stats = {
-            "total": 0, "today": 0, "date": "", "days": {}, "groups": {},
-            "reasons": {}, "passes": {},
+            "total": 0,
+            "today": 0,
+            "date": "",
+            "days": {},
+            "groups": {},
+            "reasons": {},
+            "passes": {},
         }
         self._load_stats()
         # 暂停截止时间戳（暂停期间不阻止不拦截不注入），从持久化恢复
@@ -354,7 +367,9 @@ class SmartSilencePlugin(Star):
         if isinstance(p, (int, float)) and p > time.time():
             self.pause_until = p
 
-        logger.info(f"【{PLUGIN_NAME}】智能静默插件初始化完成，前缀={self.silence_prefix}")
+        logger.info(
+            f"【{PLUGIN_NAME}】智能静默插件初始化完成，前缀={self.silence_prefix}"
+        )
 
     # ========== 工具方法 ==========
 
@@ -387,7 +402,9 @@ class SmartSilencePlugin(Star):
 
     def _bot_accounts_for(self, event: AstrMessageEvent) -> set:
         """当前机器人视角下的“其他机器人账号”列表（含中枢共享 Bot 名单）"""
-        base = self._parse_group_list(self._cfg(event, "bot_accounts", self.bot_accounts))
+        base = self._parse_group_list(
+            self._cfg(event, "bot_accounts", self.bot_accounts)
+        )
         extra = getattr(self, "_hub_extra_bots", set())
         return base | set(extra)
 
@@ -446,7 +463,12 @@ class SmartSilencePlugin(Star):
             pass
         groups = self.stats.setdefault("groups", {})
         groups[gid] = groups.get(gid, 0) + 1
-        emit_hub_event(PLUGIN_NAME, "smart_silence.silenced", {"group_id": gid, "reason": reason}, self.context)
+        emit_hub_event(
+            PLUGIN_NAME,
+            "smart_silence.silenced",
+            {"group_id": gid, "reason": reason},
+            self.context,
+        )
         reasons = self.stats.setdefault("reasons", {})
         if isinstance(reasons, dict):
             reasons[reason] = reasons.get(reason, 0) + 1
@@ -524,9 +546,7 @@ class SmartSilencePlugin(Star):
 
     def _is_named(self, event: AstrMessageEvent) -> bool:
         """消息文本是否点名机器人（包含配置的机器人名字，按机器人覆盖）"""
-        names = self._parse_group_list(
-            self._cfg(event, "bot_names", self.bot_names)
-        )
+        names = self._parse_group_list(self._cfg(event, "bot_names", self.bot_names))
         if not names:
             return False
         text = event.message_str or ""
@@ -545,40 +565,37 @@ class SmartSilencePlugin(Star):
         custom = str(
             self._cfg(event, "custom_instruction", self.custom_instruction)
         ).strip()
-        prefix = str(
-            self._cfg(event, "silence_prefix", self.silence_prefix)
-        ).strip()
+        prefix = str(self._cfg(event, "silence_prefix", self.silence_prefix)).strip()
         if custom:
             # 支持 {prefix} 占位符，替换失败（无占位符）则按原文返回
             return custom.replace("{prefix}", prefix).strip() + INJECT_MARKER
         base = DEFAULT_SILENT_INSTRUCTION.format(prefix=prefix)
         if not strict:
             return base + INJECT_MARKER
-        return base + (
-            "\n\n【特别注意】当前消息并未直接 @ 你。群聊中的绝大多数消息"
-            "都不需要你发言：除非消息明确点名提问的是你，"
-            "或你确实能提供对方明确需要且无法从别处获得的高价值信息，"
-            "否则一律输出静默前缀"
-            f"{prefix}，一个字都不要多，禁止自由发挥插话。"
-        ) + INJECT_MARKER
+        return (
+            base
+            + (
+                "\n\n【特别注意】当前消息并未直接 @ 你。群聊中的绝大多数消息"
+                "都不需要你发言：除非消息明确点名提问的是你，"
+                "或你确实能提供对方明确需要且无法从别处获得的高价值信息，"
+                "否则一律输出静默前缀"
+                f"{prefix}，一个字都不要多，禁止自由发挥插话。"
+            )
+            + INJECT_MARKER
+        )
 
     def _bot_rule_text(self, event: AstrMessageEvent) -> str:
         """构造注入给 LLM 的“机器人消息”规则文本（可自定义，支持变量）"""
-        rule = str(
-            self._cfg(event, "bot_message_rule", self.bot_message_rule)
-        ).strip()
+        rule = str(self._cfg(event, "bot_message_rule", self.bot_message_rule)).strip()
         if not rule:
             rule = DEFAULT_BOT_RULE
-        prefix = str(
-            self._cfg(event, "silence_prefix", self.silence_prefix)
-        ).strip()
-        names = self._parse_group_list(
-            self._cfg(event, "bot_names", self.bot_names)
-        )
+        prefix = str(self._cfg(event, "silence_prefix", self.silence_prefix)).strip()
+        names = self._parse_group_list(self._cfg(event, "bot_names", self.bot_names))
         bot_name = next(iter(names), "本机器人")
-        return rule.replace("{prefix}", prefix).replace(
-            "{bot_name}", bot_name
-        ).strip() + INJECT_MARKER
+        return (
+            rule.replace("{prefix}", prefix).replace("{bot_name}", bot_name).strip()
+            + INJECT_MARKER
+        )
 
     def _is_group_chat(self, event: AstrMessageEvent) -> bool:
         """判断是否群聊"""
@@ -680,20 +697,41 @@ class SmartSilencePlugin(Star):
             return
 
         try:
+            instruction = (
+                self._bot_rule_text(event)
+                if is_bot_msg
+                else self._get_instruction(event, strict=True)
+            )
+            # 优先写入 extra_user_content_parts（临时内容块），避免每轮按条件改动 system_prompt 破坏 KV 缓存
+            extra_parts = getattr(req, "extra_user_content_parts", None)
+            if isinstance(extra_parts, list):
+                for existing in extra_parts:
+                    existing_text = (
+                        getattr(existing, "text", None)
+                        if not isinstance(existing, dict)
+                        else existing.get("text", "")
+                    )
+                    if (
+                        isinstance(existing_text, str)
+                        and INJECT_MARKER in existing_text
+                    ):
+                        return
+                try:
+                    from astrbot.core.agent.message import TextPart
+
+                    part = TextPart(text=instruction)
+                    if hasattr(part, "mark_as_temp"):
+                        part = part.mark_as_temp()
+                    extra_parts.append(part)
+                except Exception:
+                    extra_parts.append({"type": "text", "text": instruction})
+                return
             if hasattr(req, "system_prompt"):
                 prompt = req.system_prompt or ""
                 if INJECT_MARKER in prompt:
                     # 已注入过（同一条消息可能多次触发 on_llm_request），避免重复
                     return
-                if is_bot_msg:
-                    # 其他机器人消息：注入专属规则，告知 LLM 按规则回复
-                    req.system_prompt = prompt + self._bot_rule_text(event)
-                else:
-                    # 点名但未真正 @ 机器人时注入严格指令，
-                    # 要求 LLM 确认被直接点名/提问才允许发言，减少无关插话
-                    req.system_prompt = prompt + self._get_instruction(
-                        event, strict=True
-                    )
+                req.system_prompt = prompt + instruction
         except Exception as e:
             logger.error(f"注入静默指令失败: {e}")
 
@@ -720,9 +758,9 @@ class SmartSilencePlugin(Star):
             return
         # 进入 LLM 并产生回复 = 一次放行（发言率统计口径）
         self._record_pass(event)
-        if self._cfg_bool(event, "only_group", self.only_group) and not self._is_group_chat(
-            event
-        ):
+        if self._cfg_bool(
+            event, "only_group", self.only_group
+        ) and not self._is_group_chat(event):
             return
         if self._in_always_reply_group(event):
             # 白名单群：必回复，不检测静默
@@ -853,7 +891,9 @@ class SmartSilencePlugin(Star):
                             if hasattr(comp, "text"):
                                 comp.text = rest if not replaced else ""
                                 replaced = True
-                        logger.info("智能静默（发送前兜底）：已剥离静默前缀，正常回复正文")
+                        logger.info(
+                            "智能静默（发送前兜底）：已剥离静默前缀，正常回复正文"
+                        )
 
         if is_silent:
             # 最终拦截，阻止发送
@@ -869,7 +909,7 @@ class SmartSilencePlugin(Star):
         trigger = "静默"
         idx = text.find(trigger)
         if idx >= 0:
-            text = text[idx + len(trigger):]
+            text = text[idx + len(trigger) :]
         return text.strip()
 
     def _is_administrator(self, event: AstrMessageEvent) -> bool:
@@ -915,8 +955,13 @@ class SmartSilencePlugin(Star):
                 self._reply(event, "【智能静默】仅管理员可清空统计")
                 return
             self.stats = {
-                "total": 0, "today": 0, "date": date.today().isoformat(),
-                "days": {}, "groups": {}, "reasons": {}, "passes": {},
+                "total": 0,
+                "today": 0,
+                "date": date.today().isoformat(),
+                "days": {},
+                "groups": {},
+                "reasons": {},
+                "passes": {},
             }
             if self.pause_until is not None:
                 self.stats["pause_until"] = self.pause_until
@@ -930,7 +975,7 @@ class SmartSilencePlugin(Star):
                 self._reply(event, "【智能静默】仅管理员可执行暂停/恢复操作")
                 return
             if arg.startswith("暂停"):
-                rest = arg[len("暂停"):].strip()
+                rest = arg[len("暂停") :].strip()
                 minutes = 30.0
                 if rest:
                     try:
@@ -991,9 +1036,7 @@ class SmartSilencePlugin(Star):
             ),
             "wlist": len(
                 self._parse_group_list(
-                    self._cfg(
-                        event, "reply_always_groups", self.reply_always_groups
-                    )
+                    self._cfg(event, "reply_always_groups", self.reply_always_groups)
                 )
             ),
             "blist": len(
@@ -1057,7 +1100,9 @@ class SmartSilencePlugin(Star):
         # 沉默原因分布（全局）
         reasons = self.stats.get("reasons") or {}
         if isinstance(reasons, dict) and reasons:
-            total_reasons = sum(int(v) for v in reasons.values() if isinstance(v, (int, float)))
+            total_reasons = sum(
+                int(v) for v in reasons.values() if isinstance(v, (int, float))
+            )
             lines.append("")
             lines.append(f"🔍 沉默原因分布（累计 {total_reasons} 次）")
             ranked = sorted(
@@ -1085,7 +1130,11 @@ class SmartSilencePlugin(Star):
         return {
             "version": PLUGIN_VERSION,
             "status": "online",
-            "metrics": {"累计静默": int(self.stats.get("total", 0)), "今日静默": int(self.stats.get("today", 0)), "共享Bot数": len(getattr(self, "_hub_extra_bots", set()))},
+            "metrics": {
+                "累计静默": int(self.stats.get("total", 0)),
+                "今日静默": int(self.stats.get("today", 0)),
+                "共享Bot数": len(getattr(self, "_hub_extra_bots", set())),
+            },
             "actions": ["get_stats", "sync_bot_ids"],
         }
 
