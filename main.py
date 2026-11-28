@@ -25,7 +25,7 @@ v1.2.0 优化点：
 - 更强的默认克制：未真正 @ 机器人时一律注入严格指令（不再依赖他插件唤醒标记），
   显著减少无关插话；
 - 按群策略：白名单群（必回复，静默全失效）与黑名单群（严格静默，未 @ 一律拦截）；
-- 拦截统计：按群累计拦截次数并持久化到 stats.json，提供 /静默 状态 命令查询。
+- 拦截统计：按群累计拦截次数并持久化到 data/plugin_data/astrbot_plugin_smart_silence/stats.json，提供 /静默 状态 命令查询。
 
 v1.3.0 优化点：
 - 硬阻止未点名消息：未 @ 机器人且消息未点名机器人（名字在 bot_names 中）时，
@@ -69,7 +69,7 @@ try:
 except ImportError:
     from hub_bridge import HUB_PROTOCOL_VERSION, emit_hub_event
 
-PLUGIN_VERSION = "1.9.0"
+PLUGIN_VERSION = "1.9.1"
 
 # 事件 extra 中记录静默标记的键名
 EXTRA_SILENCE_KEY = "_smart_silence_marked"
@@ -334,6 +334,7 @@ class SmartSilencePlugin(Star):
         os.makedirs(_data_dir, exist_ok=True)
         self.stats_path = os.path.join(_data_dir, "stats.json")
         # 兼容旧版源码目录下 stats.json 的单次无损迁移
+        # 仅只读迁移历史旧版数据至 StarTools.get_data_dir()（data/plugin_data/<plugin_name>），所有写入均严格位于标准数据目录
         _legacy_stats = os.path.join(os.path.dirname(os.path.abspath(__file__)), "stats.json")
         if os.path.isfile(_legacy_stats) and not os.path.exists(self.stats_path):
             import shutil
