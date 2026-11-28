@@ -58,9 +58,8 @@ import time
 
 from astrbot.api import AstrBotConfig, logger
 from astrbot.api.event import filter, AstrMessageEvent
-from astrbot.api.message_components import At, AtAll, Plain, Reply
-from astrbot.core.message.message_event_result import MessageChain
-from astrbot.api.star import Context, Star, register
+from astrbot.api.message_components import At, AtAll, Reply
+from astrbot.api.star import Context, Star, StarTools, register
 
 PLUGIN_NAME = "astrbot_plugin_smart_silence"
 PLUGIN_AUTHOR = "云晓"
@@ -70,7 +69,7 @@ try:
 except ImportError:
     from hub_bridge import HUB_PROTOCOL_VERSION, emit_hub_event
 
-PLUGIN_VERSION = "1.8.0"
+PLUGIN_VERSION = "1.9.0"
 
 # 事件 extra 中记录静默标记的键名
 EXTRA_SILENCE_KEY = "_smart_silence_marked"
@@ -323,10 +322,25 @@ class SmartSilencePlugin(Star):
             # 全局唤醒前缀为空时兜底使用 "/"，避免指令类消息被误判为无需回复
             self._wake_prefixes = ["/"]
 
-        # 拦截统计（按群/按天累计，持久化到插件目录 stats.json）
-        self.stats_path = os.path.join(
-            os.path.dirname(os.path.abspath(__file__)), "stats.json"
-        )
+        # 拦截统计（按群/按天累计，持久化到 AstrBot 官方 StarTools.get_data_dir()）
+        try:
+            _data_dir = os.path.abspath(str(StarTools.get_data_dir(PLUGIN_NAME)))
+        except Exception:
+            _data_dir = os.path.join(
+                os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+                "plugin_data",
+                PLUGIN_NAME,
+            )
+        os.makedirs(_data_dir, exist_ok=True)
+        self.stats_path = os.path.join(_data_dir, "stats.json")
+        # 兼容旧版源码目录下 stats.json 的单次无损迁移
+        _legacy_stats = os.path.join(os.path.dirname(os.path.abspath(__file__)), "stats.json")
+        if os.path.isfile(_legacy_stats) and not os.path.exists(self.stats_path):
+            import shutil
+            try:
+                shutil.copy2(_legacy_stats, self.stats_path)
+            except Exception:
+                pass
         # v1.7.0 起含沉默原因分布 reasons 与按群放行计数 passes
         self.stats = {
             "total": 0, "today": 0, "date": "", "days": {}, "groups": {},
